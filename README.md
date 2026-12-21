@@ -1,20 +1,55 @@
-# AccessLens | Identity governance and access intelligence
+# AccessLens
 
-A local portfolio lab for investigating access across a fictional company. React calls FastAPI, which reads PostgreSQL views and writes lifecycle events and review decisions in transactions. All names, accounts and activity are synthetic.
+**Identity governance, access reviews and security monitoring**
 
-**v1.0.0** · 500 employees · 200 applications · 2,089 synthetic grants · 52 backend tests
+![Python](https://img.shields.io/badge/Python-3.12-3776AB) ![FastAPI](https://img.shields.io/badge/API-FastAPI-008577) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791) ![React](https://img.shields.io/badge/UI-React-176B87) ![Docker](https://img.shields.io/badge/Docker-Compose-2563EB)
 
-[Architecture and data flow](docs/ARCHITECTURE.md) · [MFA and deployment](docs/DEPLOYMENT.md) · [Interview demo and résumé](docs/PORTFOLIO.md)
+Who can still sign in after leaving the company? Who can both create and approve a payment? AccessLens connects employee records, application permissions and sign-in activity so teams can investigate these questions, remove unnecessary access and verify the outcome.
 
-## Start on Windows
+[Run locally](#run-locally) · [Investigate a payment conflict](#investigate-a-payment-conflict) · [Dashboard gallery](#dashboard-gallery) · [Architecture](docs/ARCHITECTURE.md) · [Model card](MODEL-CARD.md)
 
-Install Docker Desktop with Linux containers and start it. Extract the ZIP, open the folder containing compose.yaml in VS Code and run in PowerShell:
+![Access overview showing 46 high-risk identities and a breakdown of access findings](docs/screenshots/overview.png)
+
+## What the demo uncovers
+
+The fictional Northstar workspace starts with **500 employees, 200 applications and 2,089 access grants**. All names, events and permissions are synthetic.
+
+| Question | Initial result | Where to investigate |
+|---|---|---|
+| Who needs an access review first? | 157 people flagged, including 46 at high risk | Overview → Employees |
+| Who retained access after leaving? | 13 departed employees | Employees → Leaver access |
+| Who can create and approve payments? | 34 employees | Certification → Conflicting duties |
+| How many risks remain open? | 212 open cases, including 47 critical cases | Risk register → Risk ownership |
+| Which alerts need immediate attention? | 2 critical alerts among 59 open alerts | Monitoring → Priority queue |
+
+A person can have several findings. The overview counts people, while the risk register counts individual cases. The numbers change as reviewers make decisions.
+
+## Investigate a payment conflict
+
+1. Sign in as **admin**. Find **Aditi Rao (#1)** in Employees. Her initial score is **95/100**.
+2. Check her Payments grants. Her role allows **Create**. The additional **Approve** grant exceeds her role and lets her approve a payment she created.
+3. In Certification, revoke **Payments → Approve** and record a reason. Keep **Create**. The score falls to **20/100** because her dormant Mail account still needs attention.
+4. Switch to **reviewer** to verify the two resolved findings. Use **auditor** to export the risk history and inspect the decision trail.
+
+[Follow the complete remediation walkthrough](RISK-DEMO.md)
+
+![Quarterly access review showing Aditi Rao's conflicting payment duties and dormant Mail account](docs/screenshots/certification.png)
+
+## Run locally
+
+Start Docker Desktop with Linux containers. For a new checkout, run the first two commands. If you already have the repository open, start with the third.
 
 ```powershell
-docker compose up --build
+git clone https://github.com/DhruvPuri-02/AccessLens.git
+cd AccessLens
+docker compose up --build -d --wait
+docker compose ps
 ```
 
-Open http://127.0.0.1:8000 and enter the credentials in the sign-in form. The first build downloads packages. The compiled React app is included.
+Open [AccessLens](http://127.0.0.1:8000/) and choose **admin** with password **demo-admin**. The first startup loads the synthetic dataset. The React bundle is included.
+
+<details>
+<summary>All seven local demo accounts</summary>
 
 | User | Local password | Permissions |
 |---|---|---|
@@ -28,119 +63,130 @@ Open http://127.0.0.1:8000 and enter the credentials in the sign-in form. The fi
 
 Use Sign out to switch users. The React interface holds Basic credentials in memory until reload. These are public demo credentials. Keep the service on localhost and use only synthetic data.
 
-From another terminal in the same folder:
+</details>
 
-```powershell
-docker compose exec web python -m unittest -v
-Get-Content analytics.sql | docker compose exec -T db psql -U postgres -d lens
-docker compose down
-```
+Stop the application with `docker compose down`. The database volume retains your decisions. Restart with `docker compose up -d`. For an independent exercise, stop the first instance and use `docker compose -p lensfresh up --build -d --wait`.
 
-The database volume survives shutdown. Tests create and remove their own randomly named schema. To start a separate clean demo after shutdown, use `docker compose -p lensfresh up --build`. Use the same project flag for subsequent commands on that copy.
+### Optional MFA lab
 
-## Phase 8 | Sign-in, interface and delivery
-
-The overview highlights urgent access reviews. Grouped navigation and a mobile menu connect identity workflows, monitoring, compliance and analytics. Start with [Aditi's payment conflict](RISK-DEMO.md) to follow one finding from detection through independent review.
-
-For the optional Keycloak lab, stop the ordinary demo first. Run the first command only once.
+Stop the ordinary demo first. Run the setup command once with Python 3.12. Keep the generated credentials private.
 
 ```powershell
 python deploy/setup.py
 docker compose -p lensmfa -f compose.yaml -f compose.mfa.yaml up --build
 ```
 
-Wait for Keycloak, open http://127.0.0.1:8000/ and use admin with the generated LENS_ADMIN password from .env.mfa. Enrol an authenticator. This profile accepts bearer tokens only. The [deployment guide](docs/DEPLOYMENT.md) covers shutdown, hosted configuration, test results and limits.
+Wait for Keycloak to start. Open [the app](http://127.0.0.1:8000/) using this exact host. Choose **Continue with Keycloak** and use **admin** with the generated `LENS_ADMIN` password from `.env.mfa`. Enrol an authenticator and verify the next sign-in with a one-time code. See the [deployment guide](docs/DEPLOYMENT.md) for setup, shutdown and staging limits.
 
-## Phase 7 | Behaviour analysis and anomaly detection
+## Dashboard gallery
 
-Open Monitoring → Behaviour analysis as admin, reviewer or auditor. The analyst account opens Monitoring directly and is the only role allowed to promote flags. Both Isolation Forest models are trained locally on first use and cached in memory. The first load may take a few seconds.
+Expand a section to view the corresponding screenshot and walkthrough.
 
-- [Run the ML interview demo](ML-DEMO.md) using the Unfamiliar sign-in scenario. Compare rules, model and combined performance on two independent synthetic test sets.
-- [Model card](MODEL-CARD.md) describes training, calibration, feature explanations, evaluation and limits. Profiles are synthetic. Workspace login and grant records are scored on demand.
-- The [evaluation archive](evidence/phase7/AccessLens-evaluation.zip) and [sample review](evidence/phase7/review.json) document the exercise.
-- Use docker compose up --build after upgrading so the new dependencies are installed. Reuse the same project name and database volume to retain earlier work.
+<details>
+<summary>Employee access and lifecycle changes</summary>
 
-## Phase 6 | Executive analytics
+Inspect active and departed employees, their grants and pending decisions. Joiner, mover and leaver workflows update simulated permissions. [Explore temporary access and approval routing](DEMO.md).
 
-Use the **Analytics** tab as admin, reviewer or auditor. Follow the [analytics walkthrough](ANALYTICS-DEMO.md) to prioritize departments, trace a high-risk identity, measure the effect of remediation and explain the response metrics.
+![Employee access and lifecycle changes](docs/screenshots/employees.png)
 
-- The [sample management report](evidence/phase6/AccessLens-management.html) and [Power BI pack](evidence/phase6/AccessLens-PowerBI.zip) come from one simulated exercise. The [comparison](evidence/phase6/comparison.csv) shows both checkpoints.
-- The dashboard starts with recorded history. Use Practice data to explore a separate 90-day series. Production incident timing cannot be inferred from a replay.
-- insights.sql defines the views. reporting.py builds the executive HTML and ZIP exports. ui/insights.jsx contains the chart and drill-down. See [Power BI setup](POWER-BI.md) for the eight CSV datasets and DAX measures.
-- The Power BI deliverable is an import pack. It does not include a PBIX file.
+</details>
 
-## Phase 5 | Security monitoring
+<details>
+<summary>Risk register and treatment</summary>
 
-Sign in as analyst to review the priority queue. Use [the SOC walkthrough](SOC-DEMO.md) to investigate six correlated sign-ins and follow the confirmed incident into the risk register. Open [the example incident report](evidence/phase5/Incident-I2.html) locally in a browser.
+Use the 5 × 5 heatmap to filter cases by likelihood and impact. Review the assigned team, residual risk and deadline. [Trace a case to closure](RISK-DEMO.md).
 
-- A fresh seed produces 183 event records and 59 alerts. Two are critical. Imported admin grants account for 55 missing-approval alerts. The previous data and decisions remain in place when upgrading the same database volume.
-- Monitoring is a local simulation. Only the admin can generate scenarios. Refresh to load changes from another session. Use the analyst role to record response actions.
-- monitoring.sql, ui/monitor.jsx and the /api/monitor endpoints implement the workflow. The incident report renderer is in audit_report.py. Tests 29–35 cover SOC permissions, time windows, incident transitions, escalation, grant checks and report escaping.
+![Risk register and treatment](docs/screenshots/risk-register.png)
 
-## Phase 4 | Compliance and internal audit
+</details>
 
-Start with [the audit walkthrough](AUDIT-DEMO.md). Open Compliance as admin to capture a control sample, then sign in as reviewer to assess it. The dashboard links six IAM checks to selected ISO, NIST and SOC 2 references. These are internal readiness checks.
+<details>
+<summary>Control testing and audit evidence</summary>
 
-- [Sample audit report](evidence/phase4/AccessLens-audit.html) and supporting CSVs come from a synthetic run. Download the HTML file and open it locally.
-- Run the test command above to exercise all 52 tests. The Docker build includes the Python modules and the bundled React interface.
-- Existing data is preserved when you reuse the previous Compose project name and volume. Back up any important data before upgrading. New evidence and findings start empty.
+Collect evidence for six IAM checks and record reviewer assessments. The ISO 27001, NIST and SOC 2 mappings illustrate internal readiness. They do not establish compliance. [Run an audit exercise](AUDIT-DEMO.md).
 
-## Phase 3 | Risk management
+![Control testing and audit evidence](docs/screenshots/compliance.png)
 
-Open **Risk register** as admin. Follow [the risk walkthrough](RISK-DEMO.md) to investigate a payment conflict, verify remediation and export evidence. The fresh seed generates 212 cases, including 47 critical cases. Existing installations reflect their actual remaining findings.
+</details>
 
-- register.sql maps control exceptions to cases, reconciles changes and records snapshots. ui/risks.jsx contains the interactive 5×5 heatmap and treatment forms.
-- evidence/phase3 contains a fresh register and selected history from the walkthrough. analytics.sql includes owner workload, heatmap counts and reconciliation checks.
-- The risk register uses the existing PostgreSQL volume when the Compose project name is unchanged. Back up any data you want to keep before upgrading.
+<details>
+<summary>Security monitoring and incident response</summary>
 
-## Phase 2 | Access requests and controls
+Investigate a departed user login or a successful login after several failures. The analyst can link events, document actions and escalate an incident. [Run the analyst exercise](SOC-DEMO.md).
 
-Start with [the interview walkthrough](DEMO.md) and the sample CSVs in evidence/. The original inventory demo follows below.
+![Security monitoring and incident response](docs/screenshots/monitoring.png)
 
-- All requests are time-bound. The assigned manager can approve role-allowed access for 1 minute to 30 days. The UI offers preset durations. Developer elevation to Repository Admin needs a second approval by security and lasts at most 60 minutes.
-- Moves cancel pending requests, close temporary access and reconcile the new role. Departures also disable matched external accounts. Imported leavers and orphan accounts provide examples of missed cleanup.
-- workflow.sql defines approval history, external accounts and six internal controls. analytics.sql includes approval latency and duration checks. Report timestamps are database timestamps. The monitoring screen uses IST. Other screens use browser-local times.
-- Tests cover privileges, duplicate approval, expiry, out-of-scope access, role changes, account cleanup and conflicting payments. A GitHub Actions workflow runs the tests with Docker Compose. Run the commands above locally before publishing.
-- Existing Phase 1 databases receive additive schema changes at startup. For a separate demo use a new Compose project name. Keep the original database for your own work.
+</details>
 
-## Five-minute inventory demo
+<details>
+<summary>Behaviour analysis with Isolation Forest</summary>
 
-1. Start on Overview. The fresh seed has 500 employee records, including 13 departures, 200 applications and 2,089 active grants. 157 people (31.4%) have findings and 46 meet the high-risk threshold. Categories overlap.
-2. In Employees, search for Aditi Rao (#1). Her Analyst role permits creating payments. She can also approve them. This breaks the payment rule and exceeds her role. Mail has been inactive for 120 days.
-3. Revoke Payments / Approve. Enter “Separate payment creation and approval” and confirm. The score falls from 95 to 20. The two payment findings clear together. Mail still needs investigation. Export Audit log and locate the decision.
-4. In Employees, add a joiner as Developer. Move them to Recruiter. Repository access disappears, People access appears and common permissions remain. Offboard the employee and verify zero grants. Inspect the activity history.
-5. Filter Employees by Leaver access to find imported exceptions. Use Remove residual access. Compare this with the immediate removal on normal offboarding.
-6. In Certification, keep a justified grant. It leaves the pending queue and appears as Keep on the profile. Export reviews for the decision history. Open Role policy to compare the access with the employee’s role.
+In this sample, the model flagged two of 123 successful sign-ins. Both were also detected by rules. Separate models score sign-ins and permissions for human review. [Compare model and rule performance](ML-DEMO.md).
 
-## How the rules work
+![Behaviour analysis with Isolation Forest](docs/screenshots/anomaly-detection.png)
 
-| Condition | Points |
+</details>
+
+<details>
+<summary>Analytics and reporting</summary>
+
+The chart shows 30 days of generated practice data with a seven-day moving average. Practice data is excluded from workspace metrics. Incident timings show “No sample” until qualifying incidents exist. [Explore analytics](ANALYTICS-DEMO.md) or [import the Power BI datasets](POWER-BI.md).
+
+![Analytics and reporting](docs/screenshots/analytics.png)
+
+</details>
+
+## How risk is scored
+
+| Employee finding | Points |
 |---|---:|
-| Departed employee retains any live grant | 70 |
-| Same person can create and approve payments | 45 |
-| Grant missing from allowed role policy | 30 |
-| Most recent activity across live grants for an employee and app is at least 90 days old | 20 |
+| Departed employee with at least one live grant | 70 |
+| Can both create and approve payments | 45 |
+| Permission outside the employee's role policy | 30 |
+| No activity on an application account for at least 90 days | 20 |
 
-Each rule contributes once per employee, capped at 100. High risk starts at 70. These are illustrative weights. The score ranks cases for human review and is not a probability. New grants start their inactivity clock at provisioning. Workspace grants are allowed on request in the synthetic model and excluded from automatic provisioning.
+Each rule contributes once per employee. Scores are capped at 100 and high risk starts at 70. The register separately scores each case using likelihood × impact, with critical scores from 20 to 25. The [anomaly model](MODEL-CARD.md) ranks unusual behaviour independently. It cannot revoke access automatically.
 
-A quarter is based on the database calendar. Each live grant without a decision in the current quarter is pending. Each grant accepts one decision per quarter. Keep does not suppress findings. Revoke closes the grant in the simulation. A kept grant can still be removed through offboarding or an incompatible move. Admins can also withdraw an active ticket from Requests, or use POST /api/grants/{gid}/revoke with a reason for any live grant. A new quarter opens reviews automatically on the next data load. Refresh to see changes from other sessions.
+## Architecture
 
-## Code tour
+```mermaid
+flowchart TD
+  UI["React dashboard"] -->|Local credentials or bearer token| API["FastAPI"]
+  UI -->|Optional MFA| IDP["Keycloak"]
+  API -->|Verify signing keys| IDP
+  API --> Guard{"Role permitted?"}
+  Guard -->|No| Deny["Deny request"]
+  Guard -->|Yes| Work["Governance and monitoring"]
+  Work --> DB["PostgreSQL policies, grants and events"]
+  Work --> ML["Isolation Forest scoring"]
+  ML --> Review["Analyst review"]
+  Review --> DB
+  DB --> Output["Audit evidence and management reports"]
+```
 
-- schema.sql defines employees, apps, policy, grants, reviews and events. Read exposure first, then risk. The policy left join flags unmatched grants. EXISTS checks the opposite payment privilege. A window function calculates account inactivity.
-- seed.sql generates the dataset. analytics.sql shows distinct-person counts, role comparisons and reviewer activity.
-- main.py serves /api/state, /api/change, /api/report/{kind} and the React bundle. In demo mode, see /docs for interactive endpoints. CSV exports cover the entire selected dataset regardless of UI filters.
-- test_project.py covers seeded counts, role checks, risk remediation, JML, leavers, review rollover, inactivity boundaries and CSV escaping.
-- ui/app.jsx, ui/workflow.jsx and static/style.css contain the interface. After changing JSX, run `cd ui`, `npm ci`, `npm run build`, then return to the project root and rebuild Docker. The bundle includes third-party software listed in THIRD_PARTY.txt.
+[Architecture guide](docs/ARCHITECTURE.md) · [Access rules](schema.sql) · [API permissions](main.py) · [Token verification](identity.py) · [Risk register](register.sql) · [Model implementation](models.py)
 
-## Scope and portfolio use
+## Testing and evidence
 
-This single-company simulation changes database records only. It has no live HR or application connectors. Its seven shared local accounts, editable database audit history, single global write lock and full inventory responses are demo simplifications. Production work would require individual identities, scoped reviewer assignments, protected audit storage, secret management, TLS, pagination and independent verification of external revocations.
+Run the 52 backend tests against the running local demo. They create and remove an isolated PostgreSQL schema.
 
-For a first extension, add a second conflict pair using a table of incompatible permissions. Test both directions and show that counts use distinct people. Explain why role compliance alone cannot guarantee separation of duties.
+```powershell
+docker compose exec -T web python -m unittest -v
+```
 
-After running and understanding the project, adapt these résumé bullets to reflect your contribution:
+The [browser checks](tests/browser.py) cover all 12 admin sections at desktop and phone widths. The [verification workflow](.github/workflows/test.yml) also rebuilds the React bundle. See [test instructions](docs/DEPLOYMENT.md) for prerequisites.
 
-- Built a Python, FastAPI, PostgreSQL and React governance dashboard analyzing 2,089 simulated grants across 500 employee records and 200 applications.
-- Used SQL joins, window functions and rule-based scoring to flag 157 synthetic identities and prioritize 46 high-risk identities.
-- Implemented quarterly access reviews, role transitions and audit exports with 52 automated tests.
+| Sample output | What to inspect |
+|---|---|
+| [Audit report](evidence/phase4/AccessLens-audit.html) | Control testing and supporting evidence |
+| [Incident report](evidence/phase5/Incident-I2.html) | Investigation timeline and response |
+| [Power BI import pack](evidence/phase6/AccessLens-PowerBI.zip) | Eight CSV datasets and DAX measures |
+| [Model evaluation](evidence/phase7/AccessLens-evaluation.zip) | Results on synthetic test sets |
+
+Download HTML reports and open them locally. Each sample comes from a separate exercise.
+
+## Scope and next steps
+
+AccessLens is a single-company simulation. Revoking a grant updates PostgreSQL only. The lab has no live HR or application connectors. Database administrators can modify audit history. Priorities for further development include application-side confirmation of revocations, reviewer assignments by department and protected evidence storage.
+
+To rebuild the UI after editing JSX, run `npm ci` and `npm run build` inside `ui`, then rebuild the web container from the project root. See [third-party notices](THIRD_PARTY.txt).
