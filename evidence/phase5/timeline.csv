@@ -1,0 +1,5 @@
+step,aid,logged,actor,action,note
+4,2,2026-12-21 05:27:42.295926+00:00,analyst,Resolve,Simulated recovery checks completed and no further abnormal activity observed.
+3,2,2026-12-21 05:27:41.793736+00:00,analyst,Contain,Simulated session revocation recorded in the exercise.
+2,2,2026-12-21 05:27:41.378247+00:00,analyst,Confirm,In this exercise the employee denied recognizing the successful sign-in.
+1,2,2026-12-21 05:27:40.843371+00:00,analyst,Claim,Review the Mail sign-in sequence for Aditi Rao.

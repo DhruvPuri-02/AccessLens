@@ -1,0 +1,7 @@
+code,objective,exceptions,unit
+AC-01,Remove leaver access,13,employees
+AC-02,Separate payment duties,34,employees
+AC-03,Investigate inactivity,72,accounts
+AC-04,Reconcile external accounts,3,accounts
+AC-05,Review off-policy access,89,grants
+AC-06,Require two approvals for elevated requests,0,requests

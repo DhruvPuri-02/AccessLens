@@ -1,0 +1,20 @@
+// Create one measure at a time. Import the tables under their CSV base names.
+Identity Count = COUNTROWS('people')
+
+High Risk Identities = COALESCE(CALCULATE(COUNTROWS('people'), 'people'[score] >= 70), 0)
+
+High Risk Rate = DIVIDE([High Risk Identities], [Identity Count])
+
+Review Scope = COUNTROWS('reviews')
+
+Review Decisions = COALESCE(CALCULATE(COUNTROWS('reviews'), 'reviews'[decision] <> "Pending"), 0)
+
+Review Completion = DIVIDE([Review Decisions], [Review Scope])
+
+Unclosed Cases = CALCULATE(COUNTROWS('cases'), 'cases'[status] <> "Closed")
+
+Exercise MTTD Minutes = AVERAGE('response'[exercise_detection_min])
+
+MTTR Minutes = AVERAGE('response'[resolution_min])
+
+Latest Open Risks = CALCULATE(MAX('daily'[open_risks]), LASTDATE('daily'[day]))

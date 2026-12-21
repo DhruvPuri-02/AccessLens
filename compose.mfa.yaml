@@ -1,0 +1,19 @@
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: ["start-dev", "--import-realm"]
+    env_file: .env.mfa
+    environment:
+      KC_HOSTNAME: http://127.0.0.1:8080
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./deploy/accesslens-realm.json:/opt/keycloak/data/import/accesslens-realm.json:ro
+      - identity:/opt/keycloak/data
+  web:
+    environment:
+      AUTH_MODE: keycloak
+      OIDC_ISSUER: http://127.0.0.1:8080/realms/accesslens
+      OIDC_JWKS: http://keycloak:8080/realms/accesslens/protocol/openid-connect/certs
+volumes:
+  identity:

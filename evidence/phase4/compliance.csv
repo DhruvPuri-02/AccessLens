@@ -1,0 +1,7 @@
+code,objective,iso,nist,soc,population,exceptions,unit,readiness,open_findings,eid,captured,verdict,reviewed,procedure_text
+AC-01,Remove leaver access,A.5.18,PR.AA-05,CC6.2,13,13,employees,No evidence,0,,,,,Check departed identities for remaining grants.
+AC-02,Separate payment duties,A.5.3,PR.AA-05,CC6.3,200,34,employees,No evidence,0,,,,,Test whether one identity can create and approve payments.
+AC-03,Investigate inactivity,A.5.18,PR.AA-05,CC6.3,2000,72,accounts,No evidence,0,,,,,Review accounts with no use in at least 90 days.
+AC-04,Reconcile external accounts,A.5.16,PR.AA-01,CC6.2,4,3,accounts,Retest,0,1,2026-12-21 05:20:51.113878+00:00,Partial,2026-12-21 05:20:53.268206+00:00,Match enabled logins to active HR identities.
+AC-05,Review off-policy access,A.5.18,PR.AA-05,CC6.3,2090,90,grants,No evidence,0,,,,,Compare each live permission with the role policy.
+AC-06,Require two approvals for elevated requests,A.8.2,PR.AA-05,CC6.3,1,0,requests,Effective,0,2,2026-12-21 05:21:22.189328+00:00,Effective,2026-12-21 05:21:22.369374+00:00,Inspect both approval times on active elevated tickets.

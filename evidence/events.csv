@@ -1,0 +1,6 @@
+seq,happened,actor,action,employee,details
+505,2026-12-21 05:07:07.726794+00:00,admin,Disable,,build-old · Repository · Orphan · Missing HR identity
+504,2026-12-21 05:07:07.034942+00:00,admin,Withdraw,3,Grant #2090 · Repository Admin · Work completed
+503,2026-12-21 05:07:06.421609+00:00,security,Approve,3,R1 · Approved · Approved for release
+502,2026-12-21 05:07:05.799185+00:00,director,Approve,3,R1 · Security · Approved for release
+501,2026-12-21 05:07:05.111217+00:00,admin,Requested,3,R1 · Repository Admin · 15 min · Emergency repository fix

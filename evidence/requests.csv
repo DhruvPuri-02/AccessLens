@@ -1,0 +1,2 @@
+rid,employee,requested_by,job,supervisor,app,privilege,minutes,reason,created,stage,manager_note,manager_at,security_note,security_at,gid,name,expires,revoked,status
+1,3,admin,Developer,director,Repository,Admin,15,Emergency repository fix,2026-12-21 05:07:05.111217+00:00,Approved,Approved for release,2026-12-21 05:07:05.799185+00:00,Approved for release,2026-12-21 05:07:06.421609+00:00,2090,Tara Rao,2026-12-21 05:22:06.421609+00:00,2026-12-21 05:07:07.034942+00:00,Revoked

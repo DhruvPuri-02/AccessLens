@@ -1,0 +1,46 @@
+name: AccessLens verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Rebuild browser bundle
+        working-directory: ui
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code -- ../static/bundle.js
+      - name: Validate Compose and start synthetic workspace
+        run: |
+          python deploy/setup.py
+          docker compose -f compose.yaml -f compose.mfa.yaml config -q
+          docker compose --env-file deploy/hosted.env.example -f compose.hosted.yaml config -q
+          docker compose up --build --wait --wait-timeout 240
+      - name: PostgreSQL integration suite
+        run: docker compose exec -T web python -m unittest -v
+      - name: Desktop and phone checks
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python tests/browser.py
+      - name: Stop services
+        if: always()
+        run: docker compose down
+      - name: Package verified source
+        if: github.event_name == 'workflow_dispatch'
+        run: git archive --format zip --prefix AccessLens/ -o AccessLens.zip HEAD
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: AccessLens-release
+          path: AccessLens.zip

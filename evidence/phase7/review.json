@@ -1,0 +1,118 @@
+{
+  "score_record": {
+    "record_id": 186,
+    "employee": 1,
+    "name": "Aditi Rao",
+    "job": "Analyst",
+    "app": "Mail",
+    "source": "203.0.113.11",
+    "observed": "2026-12-20T15:10:00+00:00",
+    "batch": "Demo 88de3b74d836",
+    "hour_ist": 20.666666666666668,
+    "failures": [
+      184,
+      185
+    ],
+    "alert_id": 60,
+    "rule_hit": false,
+    "kind": "Login",
+    "score": 0.7936069297681387,
+    "flagged": true,
+    "threshold": 0.7057852750053343,
+    "details": [
+      {
+        "feature": "Hour deviation",
+        "value": 9.5653,
+        "median": 0.8309,
+        "delta": 0.08397
+      },
+      {
+        "feature": "Unfamiliar source",
+        "value": 1.0,
+        "median": 0.0,
+        "delta": 0.06033
+      },
+      {
+        "feature": "Recent failures",
+        "value": 2.0,
+        "median": 0.0,
+        "delta": 0.03372
+      }
+    ],
+    "profile": "Synthetic history",
+    "usual_hour": 11.1
+  },
+  "alert": {
+    "aid": 60,
+    "sid": 186,
+    "rule": "ML sign-in",
+    "severity": "High",
+    "evidence": [
+      184,
+      185,
+      186
+    ],
+    "status": "New",
+    "owner": null,
+    "revision": 1,
+    "opened": "2026-12-21T05:41:04.942719+00:00",
+    "confirmed": null,
+    "finished": null,
+    "employee": 1,
+    "name": "Aditi Rao",
+    "observed": "2026-12-20T15:10:00+00:00",
+    "app": "Mail",
+    "source": "203.0.113.11",
+    "gid": null,
+    "batch": "Demo 88de3b74d836",
+    "grant_live": false,
+    "cid": null,
+    "risk_phase": null,
+    "incident": null,
+    "ml_score": 0.7936069297681387,
+    "ml_threshold": 0.7057852750053343,
+    "ml_version": "IF-1.0",
+    "ml_note": "Check the synthetic sign-in against the employee schedule and previous failures."
+  },
+  "events": [
+    {
+      "sid": 186,
+      "observed": "2026-12-20T15:10:00+00:00",
+      "employee": 1,
+      "app": "Mail",
+      "kind": "Success",
+      "source": "203.0.113.11",
+      "batch": "Demo 88de3b74d836",
+      "gid": null,
+      "rid": null,
+      "approved": null,
+      "name": "Aditi Rao"
+    },
+    {
+      "sid": 185,
+      "observed": "2026-12-20T15:09:00+00:00",
+      "employee": 1,
+      "app": "Mail",
+      "kind": "Failure",
+      "source": "203.0.113.11",
+      "batch": "Demo 88de3b74d836",
+      "gid": null,
+      "rid": null,
+      "approved": null,
+      "name": "Aditi Rao"
+    },
+    {
+      "sid": 184,
+      "observed": "2026-12-20T15:08:00+00:00",
+      "employee": 1,
+      "app": "Mail",
+      "kind": "Failure",
+      "source": "203.0.113.11",
+      "batch": "Demo 88de3b74d836",
+      "gid": null,
+      "rid": null,
+      "approved": null,
+      "name": "Aditi Rao"
+    }
+  ]
+}

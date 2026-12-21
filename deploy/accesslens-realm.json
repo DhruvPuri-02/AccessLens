@@ -1,0 +1,284 @@
+{
+  "realm": "accesslens",
+  "enabled": true,
+  "displayName": "AccessLens",
+  "sslRequired": "none",
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1200,
+  "ssoSessionMaxLifespan": 28800,
+  "otpPolicyType": "totp",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "authenticationFlows": [
+    {
+      "alias": "AccessLens password and OTP",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": true
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": true
+        }
+      ]
+    }
+  ],
+  "browserFlow": "AccessLens password and OTP",
+  "clients": [
+    {
+      "clientId": "accesslens-ui",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://127.0.0.1:8000/"
+      ],
+      "webOrigins": [
+        "http://127.0.0.1:8000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:8000/"
+      },
+      "protocolMappers": [
+        {
+          "name": "AccessLens API",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "accesslens-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ],
+      "fullScopeAllowed": false
+    }
+  ],
+  "roles": {
+    "client": {
+      "accesslens-ui": [
+        {
+          "name": "admin"
+        },
+        {
+          "name": "reviewer"
+        },
+        {
+          "name": "auditor"
+        },
+        {
+          "name": "manager"
+        },
+        {
+          "name": "director"
+        },
+        {
+          "name": "security"
+        },
+        {
+          "name": "analyst"
+        }
+      ]
+    }
+  },
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Admin",
+      "email": "admin@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${LENS_ADMIN}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "clientRoles": {
+        "accesslens-ui": [
+          "admin"
+        ]
+      }
+    },
+    {
+      "username": "reviewer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Reviewer",
+      "email": "reviewer@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${LENS_REVIEWER}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "clientRoles": {
+        "accesslens-ui": [
+          "reviewer"
+        ]
+      }
+    },
+    {
+      "username": "auditor",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Auditor",
+      "email": "auditor@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${LENS_AUDITOR}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "clientRoles": {
+        "accesslens-ui": [
+          "auditor"
+        ]
+      }
+    },
+    {
+      "username": "manager",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Manager",
+      "email": "manager@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${LENS_MANAGER}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "clientRoles": {
+        "accesslens-ui": [
+          "manager"
+        ]
+      }
+    },
+    {
+      "username": "director",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Director",
+      "email": "director@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${LENS_DIRECTOR}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "clientRoles": {
+        "accesslens-ui": [
+          "director"
+        ]
+      }
+    },
+    {
+      "username": "security",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Security",
+      "email": "security@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${LENS_SECURITY}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "clientRoles": {
+        "accesslens-ui": [
+          "security"
+        ]
+      }
+    },
+    {
+      "username": "analyst",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Analyst",
+      "email": "analyst@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${LENS_ANALYST}",
+          "temporary": false
+        }
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "clientRoles": {
+        "accesslens-ui": [
+          "analyst"
+        ]
+      }
+    }
+  ],
+  "clientScopeMappings": {
+    "accesslens-ui": [
+      {
+        "client": "accesslens-ui",
+        "roles": [
+          "admin",
+          "reviewer",
+          "auditor",
+          "manager",
+          "director",
+          "security",
+          "analyst"
+        ]
+      }
+    ]
+  }
+}
