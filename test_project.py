@@ -912,6 +912,7 @@ class Governance(unittest.TestCase):
         now = int(time.time())
         claims = {
             "sub": "operator-123",
+            "sid": "test-session",
             "iss": url,
             "aud": identity.AUDIENCE,
             "azp": identity.CLIENT,
@@ -940,6 +941,8 @@ class Governance(unittest.TestCase):
                 {"iss": "other"},
                 {"exp": now - 1},
                 {"typ": "ID"},
+                {"sid": ""},
+                {"exp": now + 600},
             ]:
                 self.assertEqual(
                     self.client.get(
@@ -982,3 +985,116 @@ class Governance(unittest.TestCase):
                     for e in events
                 )
             )
+
+    def test_53_logout_and_token_limits(self):
+        import identity
+
+        def client_get():
+            return self.client.get(
+                "/api/state", headers={"Authorization": "Bearer test"}
+            )
+
+        with (
+            patch.object(identity, "MODE", "keycloak"),
+            patch("identity.verify", return_value=("admin", "a", "sid53")),
+        ):
+            self.assertEqual(client_get().status_code, 200)
+            self.assertEqual(
+                self.client.post(
+                    "/api/auth/logout", headers={"Authorization": "Bearer test"}
+                ).status_code,
+                204,
+            )
+            self.assertEqual(client_get().status_code, 401)
+
+    def test_54_session_limits(self):
+        from fastapi import HTTPException
+
+        import identity
+
+        for sid, age in [
+            ("idle", "seen=now()-interval '21 minutes'"),
+            ("absolute", "started=now()-interval '9 hours'"),
+        ]:
+            identity.session_check(main.connect, sid, "alice", False)
+            with self.assertRaises(HTTPException):
+                identity.session_check(main.connect, sid, "bob", False)
+            with main.connect() as c:
+                c.execute(
+                    "update operator_sessions set " + age + " where sid=%s", (sid,)
+                )
+            with self.assertRaises(HTTPException):
+                identity.session_check(main.connect, sid, "alice", False)
+
+    def test_55_append_only(self):
+        import psycopg
+
+        for rel in [
+            "events",
+            "incident_steps",
+            "audit_steps",
+            "ticket_actors",
+            "evidence_actors",
+        ]:
+            for stmt in ["DELETE FROM " + rel + " WHERE false", "TRUNCATE " + rel]:
+                with (
+                    self.assertRaises(psycopg.errors.InsufficientPrivilege),
+                    main.connect() as c,
+                ):
+                    c.execute(stmt)
+        with (
+            self.assertRaises(psycopg.errors.InsufficientPrivilege),
+            main.connect() as c,
+        ):
+            c.execute("UPDATE events SET action=action WHERE false")
+
+    def test_56_distinct_approvers(self):
+        import identity
+
+        emp = self.act("Join", name="Approval Check", job="Developer")["id"]
+        rid = self.ticket(emp, "Repository", "Admin")
+        path = f"/api/requests/{rid}/Approve"
+
+        def approve(role, principal):
+            with (
+                patch.object(identity, "MODE", "keycloak"),
+                patch(
+                    "identity.verify", return_value=(role, principal, role + principal)
+                ),
+            ):
+                return self.client.post(
+                    path,
+                    headers={"Authorization": "Bearer test"},
+                    json={"reason": "Approve release window"},
+                ).status_code
+
+        self.assertEqual(approve("director", "demo:admin"), 403)
+        self.assertEqual(approve("director", "team56"), 200)
+        self.assertEqual(approve("security", "team56"), 403)
+        self.assertEqual(approve("security", "security56"), 200)
+
+    def test_57_independent_evidence(self):
+        import identity
+
+        eid = self.capture("AC-02")
+        with (
+            patch.object(identity, "MODE", "keycloak"),
+            patch("identity.verify", return_value=("reviewer", "demo:admin", "s57")),
+        ):
+            r = self.client.post(
+                f"/api/audit/review/{eid}",
+                headers={"Authorization": "Bearer test"},
+                json={"verdict": "Effective", "reason": "Review evidence"},
+            )
+            self.assertEqual(r.status_code, 403, r.text)
+
+    def test_58_legacy_ticket(self):
+        emp = self.act("Join", name="Legacy Check", job="Developer")["id"]
+        with main.connect() as c:
+            rid = c.execute(
+                """insert into tickets(employee,requested_by,job,supervisor,app,privilege,minutes,reason)
+             values (%s,'admin','Developer','director','Repository','Admin',15,'Imported example') returning rid""",
+                (emp,),
+            ).fetchone()["rid"]
+        self.post(f"requests/{rid}/Approve", "director", 409)
+        self.post(f"requests/{rid}/Cancel", "admin")

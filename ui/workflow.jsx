@@ -29,11 +29,31 @@ async function initialize() {
   });
   return signed ? "signed" : "keycloak";
 }
+let leaving = false;
 async function signout() {
+  if (leaving) return;
+  leaving = true;
   token = "";
-  if (provider?.authenticated)
-    await provider.logout({ redirectUri: location.origin + "/" });
-  else location.replace(location.origin + "/");
+  if (provider?.authenticated) {
+    try {
+      await provider.updateToken(10);
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "omit",
+        headers: { Authorization: "Bearer " + provider.token },
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      /* Still end the identity-provider session when the API is unavailable. */
+    }
+    try {
+      await provider.logout({ redirectUri: location.origin + "/" });
+      return;
+    } catch {
+      provider.clearToken();
+    }
+  }
+  location.replace(location.origin + "/");
 }
 export async function call(path, opts = {}) {
   let authorization = "Basic " + token;
@@ -47,12 +67,14 @@ export async function call(path, opts = {}) {
     }
     authorization = "Bearer " + provider.token;
   }
-  return fetch("/api/" + path, {
+  const response = await fetch("/api/" + path, {
     ...opts,
     credentials: "omit",
     cache: "no-store",
     headers: { ...opts.headers, Authorization: authorization },
   });
+  if (provider && response.status === 401) await signout();
+  return response;
 }
 const roles = {
   admin: "Manage identities, access and remediation.",
@@ -194,6 +216,27 @@ export function Login({ refresh }) {
   );
 }
 export function Session({ d, refresh }) {
+  React.useEffect(() => {
+    const limit = 20 * 60 * 1000;
+    let last = Date.now();
+    const check = () => {
+      if (Date.now() - last >= limit) void signout();
+    };
+    const activity = () => {
+      check();
+      last = Date.now();
+    };
+    const timer = setInterval(check, 10000);
+    const events = ["keydown", "pointerdown", "wheel"];
+    events.forEach((e) => window.addEventListener(e, activity));
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      events.forEach((e) => window.removeEventListener(e, activity));
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
+
   return (
     <div className="actions">
       <span className="tag">{d.user}</span>

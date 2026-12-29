@@ -6,6 +6,9 @@ if [ ! -f .env.hosted ] || grep -Eq 'REPLACE_|example.org' .env.hosted; then
     echo "Configure .env.hosted using docs/DEPLOYMENT.md first." >&2
     exit 1
 fi
+for name in db_root db_app; do
+    [ -s ".secrets/$name" ] || { echo "Missing secret. See docs/DEPLOYMENT.md." >&2; exit 1; }
+done
 hosted_compose() {
     docker compose --env-file .env.hosted -f compose.hosted.yaml "$@"
 }

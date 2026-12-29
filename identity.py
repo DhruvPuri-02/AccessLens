@@ -8,7 +8,7 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 import jwt
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request, Response
 from fastapi.security import HTTPBasic
 from starlette.concurrency import run_in_threadpool
 
@@ -75,8 +75,16 @@ def verify(token):
             algorithms=["RS256"],
             issuer=ISSUER,
             audience=AUDIENCE,
-            options={"require": ["exp", "iat", "sub", "iss", "aud", "azp", "typ"]},
+            options={
+                "require": ["exp", "iat", "sub", "iss", "aud", "azp", "typ", "sid"]
+            },
         )
+        if (
+            not isinstance(claims["sid"], str)
+            or not 1 <= len(claims["sid"]) <= 256
+            or claims["exp"] - claims["iat"] > 300
+        ):
+            raise jwt.InvalidTokenError()
         if claims["azp"] != CLIENT or claims["typ"] != "Bearer" or not claims["sub"]:
             raise jwt.InvalidTokenError()
     except jwt.PyJWKClientConnectionError as exc:
@@ -93,7 +101,27 @@ def verify(token):
     )
     if len(allowed) != 1:
         raise HTTPException(403, "Exactly one AccessLens role is required")
-    return next(iter(allowed)), claims["sub"]
+    return next(iter(allowed)), claims["sub"], claims["sid"]
+
+
+def session_check(connect, sid, principal, closing):
+    with connect() as c:
+        c.execute(
+            "DELETE FROM operator_sessions WHERE seen < now()-interval '24 hours'"
+        )
+        row = c.execute(
+            """
+          INSERT INTO operator_sessions(sid,principal,closed) VALUES (%s,%s,CASE WHEN %s THEN now() END)
+          ON CONFLICT(sid) DO UPDATE SET seen=now(),closed=excluded.closed
+          WHERE operator_sessions.principal=excluded.principal
+            AND operator_sessions.closed IS NULL
+            AND operator_sessions.seen > now()-interval '20 minutes'
+            AND operator_sessions.started > now()-interval '8 hours'
+          RETURNING sid""",
+            (sid, principal, closing),
+        ).fetchone()
+        if not row:
+            raise HTTPException(401, "Session expired or closed")
 
 
 async def actor(request: Request):
@@ -101,11 +129,24 @@ async def actor(request: Request):
         scheme, _, token = request.headers.get("authorization", "").partition(" ")
         if scheme.lower() != "bearer" or not token or len(token) > 16384:
             raise HTTPException(401, "Bearer token required")
-        role, sub = await run_in_threadpool(verify, token)
+        role, sub, sid = await run_in_threadpool(verify, token)
+        await run_in_threadpool(
+            session_check,
+            request.app.state.open_db,
+            sid,
+            sub,
+            request.url.path == "/api/auth/logout" and request.method == "POST",
+        )
         subject.set(sub)
         return role
     client = request.client.host if request.client else "local"
     now = monotonic()
+    if len(failures) >= 1024:
+        for key in list(failures):
+            if now - failures[key][-1] >= 60:
+                failures.pop(key, None)
+        if len(failures) >= 1024 and client not in failures:
+            raise HTTPException(429, "Try again later")
     recent = [t for t in failures.get(client, []) if now - t < 60]
     if len(recent) >= 10:
         raise HTTPException(
@@ -125,7 +166,13 @@ async def actor(request: Request):
     raise HTTPException(401, "Invalid demo credentials")
 
 
-def install(app):
+def install(app, open_db):
+    app.state.open_db = open_db
+
+    @app.post("/api/auth/logout", status_code=204)
+    def logout(_role: str = Depends(actor)):
+        return Response(status_code=204)
+
     validate()
     origin = ISSUER.split("/realms/")[0] if MODE == "keycloak" else ""
 
@@ -147,7 +194,11 @@ def install(app):
         h["Referrer-Policy"] = "no-referrer"
         h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         h["Cache-Control"] = "no-store"
-        if request.url.path not in ("/docs", "/redoc", "/docs/oauth2-redirect"):
+        if MODE == "keycloak" or request.url.path not in (
+            "/docs",
+            "/redoc",
+            "/docs/oauth2-redirect",
+        ):
             h["Content-Security-Policy"] = (
                 f"default-src 'self'; connect-src 'self' {origin}; frame-src 'self' {origin}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self' {origin}".strip()
             )

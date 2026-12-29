@@ -25,7 +25,15 @@ from identity import MODE, actor, install, subject
 
 
 def connect():
-    return psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row)
+    options = {}
+    if os.getenv("DEPLOYMENT", "local") != "local":
+        password = (
+            Path(os.environ["DB_PASSWORD_FILE"]).read_text(encoding="utf8").strip()
+        )
+        if not password:
+            raise RuntimeError("Empty database secret")
+        options["password"] = password
+    return psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row, **options)
 
 
 @asynccontextmanager
@@ -40,6 +48,7 @@ async def lifespan(app):
         c.execute(Path("anomaly.sql").read_text(encoding="utf8"))
         c.execute(Path("register.sql").read_text(encoding="utf8"))
         c.execute(Path("compliance.sql").read_text(encoding="utf8"))
+        c.execute(Path("hardening.sql").read_text(encoding="utf8"))
         c.execute(Path("insights.sql").read_text(encoding="utf8"))
         c.execute("select reconcile_cases()")
     yield
@@ -48,7 +57,7 @@ async def lifespan(app):
 api = FastAPI(
     lifespan=lifespan, openapi_url="/openapi.json" if MODE == "demo" else None
 )
-install(api)
+install(api, lambda: connect())
 
 
 @api.get("/health/live")
@@ -150,6 +159,10 @@ def request_access(x: Request, user: Annotated[str, Depends(actor)]):
         ).fetchone()
         if not r:
             raise HTTPException(409, "A request is already pending")
+        c.execute(
+            "INSERT INTO ticket_actors VALUES (%s,'request',%s)",
+            (r["rid"], subject.get()),
+        )
         event(
             c,
             user,
@@ -174,13 +187,32 @@ def decide(
         first = t["stage"] == "Manager"
         approver = t["supervisor"] if first else "security"
         eid = t["employee"]
+        actors = {
+            r["step"]: r["principal"]
+            for r in c.execute(
+                "SELECT step,principal FROM ticket_actors WHERE rid=%s", (rid,)
+            )
+        }
         if action == "Cancel":
-            if user != t["requested_by"]:
+            if (
+                user != t["requested_by"]
+                or actors.get("request", subject.get()) != subject.get()
+            ):
                 raise HTTPException(403, "Requester only")
             stage = "Cancelled"
         else:
             if user != approver or user == t["requested_by"]:
                 raise HTTPException(403, "Assigned approver only")
+            if "request" not in actors or (not first and "team" not in actors):
+                raise HTTPException(
+                    409, "Legacy request. Cancel and submit a fresh request."
+                )
+            if subject.get() in actors.values():
+                raise HTTPException(403, "A different operator must decide this step")
+            c.execute(
+                "INSERT INTO ticket_actors VALUES (%s,%s,%s)",
+                (rid, "team" if first else "security", subject.get()),
+            )
             if first:
                 c.execute(
                     "update tickets set manager_note=%s,manager_at=now() where rid=%s",
@@ -420,6 +452,9 @@ def collect(code: str, x: Capture, user: Annotated[str, Depends(actor)]):
         ).fetchone()
         if not row:
             raise HTTPException(404, "Unknown control")
+        c.execute(
+            "INSERT INTO evidence_actors VALUES (%s,%s)", (row["eid"], subject.get())
+        )
         event(c, user, "Evidence", None, f"{code} · E{row['eid']} · {x.reference}")
         return row
 
@@ -438,6 +473,13 @@ def rate(eid: int, x: Rating, user: Annotated[str, Depends(actor)]):
                 409,
                 "Use the latest unreviewed snapshot with a nonempty, unchanged population.",
             )
+        collector = c.execute(
+            "SELECT principal FROM evidence_actors WHERE eid=%s", (eid,)
+        ).fetchone()
+        if not collector:
+            raise HTTPException(409, "Recapture legacy evidence before reviewing")
+        if collector["principal"] == subject.get():
+            raise HTTPException(403, "Collector cannot assess their own evidence")
         fid = None
         if x.verdict == "Effective":
             if s["exceptions"] or s["open_findings"]:
