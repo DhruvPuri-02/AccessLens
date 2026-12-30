@@ -21,3 +21,7 @@ hosted-realm.json
 
 .secrets/
 *.dump
+
+*.age
+*.agekey
+*.patch

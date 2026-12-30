@@ -1,6 +1,7 @@
 name: accesslens-hosted
 services:
   db:
+    networks: [data]
     image: postgres:16
     restart: unless-stopped
     environment:
@@ -11,11 +12,32 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/10-lens.sh:ro
     healthcheck:
-      test: ["CMD-SHELL","pg_isready -U postgres -d lens"]
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U postgres -d lens"]
       interval: 5s
       timeout: 5s
       retries: 20
+  migrate:
+    networks: [data]
+    command: ["python","migrate.py"]
+    pull_policy: never
+    image: accesslens:${RELEASE:?set RELEASE}
+    restart: "no"
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      DEPLOYMENT: hosted
+      AUTH_MODE: keycloak
+      OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER}
+      DATABASE_URL: postgresql://lens_app@db/lens
+      DB_PASSWORD_FILE: /run/secrets/db_app
+    secrets: [db_root, db_app, db_runtime]
+    depends_on:
+      db:
+        condition: service_healthy
   web:
+    networks: [default, data]
     build: .
     image: accesslens:${RELEASE:?set RELEASE}
     restart: unless-stopped
@@ -27,12 +49,14 @@ services:
       DEPLOYMENT: hosted
       AUTH_MODE: keycloak
       OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER}
-      DATABASE_URL: postgresql://lens_app@db/lens
-      DB_PASSWORD_FILE: /run/secrets/db_app
-    secrets: [db_app]
+      DATABASE_URL: postgresql://lens_runtime@db/lens
+      DB_PASSWORD_FILE: /run/secrets/db_runtime
+    secrets: [db_runtime]
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
       interval: 5s
@@ -57,7 +81,14 @@ volumes:
   certificates:
   settings:
 secrets:
+  db_runtime:
+    file: ./.secrets/db_runtime
   db_root:
     file: ./.secrets/db_root
   db_app:
     file: ./.secrets/db_app
+
+networks:
+  default: {}
+  data:
+    internal: true

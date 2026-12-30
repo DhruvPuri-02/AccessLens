@@ -23,3 +23,20 @@ BEGIN
         EXECUTE format('CREATE OR REPLACE TRIGGER preserve_history BEFORE UPDATE OR DELETE OR TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION deny_history_edit()',rel);
     END LOOP;
 END $$;
+
+-- Phase 10. Existing sessions start a new counter on upgrade.
+ALTER TABLE operator_sessions ADD COLUMN IF NOT EXISTS window_start timestamptz NOT NULL DEFAULT now();
+ALTER TABLE operator_sessions ADD COLUMN IF NOT EXISTS hits integer NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS incident_owners (
+    aid bigint PRIMARY KEY REFERENCES alerts(aid), principal text NOT NULL
+);
+
+-- Only carry forward claims with one unambiguous recorded operator.
+INSERT INTO incident_owners(aid,principal)
+SELECT a.aid,min(e.principal)
+FROM alerts a JOIN events e ON split_part(e.details,' ',1)='A'||a.aid::text
+WHERE a.status IN ('Investigating','Confirmed','Contained')
+  AND e.action='SOC Claim' AND e.actor='analyst'
+GROUP BY a.aid
+HAVING count(*)=1 AND min(e.principal) IS NOT NULL
+ON CONFLICT(aid) DO NOTHING;

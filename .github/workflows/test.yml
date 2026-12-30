@@ -50,6 +50,16 @@ jobs:
       - name: Stop services
         if: always()
         run: docker compose down
+      - name: Check hosted database permissions on a separate volume
+        run: |
+          hosted() {
+            docker compose -p lens-ci --env-file deploy/hosted.env.example -f compose.hosted.yaml "$@"
+          }
+          trap 'hosted down' EXIT
+          hosted build web
+          hosted up -d --wait db
+          hosted run --rm --no-deps -T migrate
+          hosted run --rm --no-deps -T web python - < tests/hosted.py
       - name: Package verified source
         if: github.event_name == 'workflow_dispatch'
         run: git archive --format zip --prefix AccessLens/ -o AccessLens.zip HEAD

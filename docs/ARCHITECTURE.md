@@ -20,6 +20,8 @@ flowchart TD
 
 In local demo mode the browser sends Basic credentials directly to the API. The hosted template places Caddy in front of FastAPI. Browser and API share an origin. The browser exchanges the authorization code using PKCE. Keycloak enforces the second factor. FastAPI verifies the access token and applies permissions again for each operation.
 
+See [Defense in depth](DEFENSE.md) for the hosted network diagram, migration job and runtime privilege boundaries.
+
 ## From access to evidence
 
 ```mermaid

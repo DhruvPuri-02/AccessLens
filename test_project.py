@@ -935,6 +935,20 @@ class Governance(unittest.TestCase):
             keys.return_value.get_signing_key_from_jwt.return_value.key = (
                 key.public_key()
             )
+            with patch.dict(os.environ, DEPLOYMENT="hosted"):
+                for amr in [None, "pwd otp", ["pwd"], ["otp"]]:
+                    self.assertEqual(
+                        self.client.get(
+                            "/api/state", headers=headers(amr=amr)
+                        ).status_code,
+                        403,
+                    )
+                self.assertEqual(
+                    identity.verify(
+                        headers(amr=["pwd", "otp"])["Authorization"].split()[1]
+                    )[0],
+                    "admin",
+                )
             for change in [
                 {"aud": "other"},
                 {"azp": "other"},
@@ -1098,3 +1112,89 @@ class Governance(unittest.TestCase):
             ).fetchone()["rid"]
         self.post(f"requests/{rid}/Approve", "director", 409)
         self.post(f"requests/{rid}/Cancel", "admin")
+
+    def test_59_boundary(self):
+        import json
+
+        import psycopg
+
+        with self.assertLogs("accesslens.security") as logs:
+            auth = self.auth("admin")
+            r = self.client.post(
+                "/api/change?value=private_marker",
+                auth=auth,
+                json={"action": "private_marker"},
+            )
+            self.assertEqual(r.status_code, 422)
+            self.assertNotIn("private_marker", r.text)
+            self.assertEqual(
+                json.loads(logs.records[-1].message)["request_id"],
+                r.headers["X-Request-ID"],
+            )
+            for body in [b"x" * 65537, iter([b"a" * 65000, b"b" * 537])]:
+                self.assertEqual(
+                    self.client.post("/api/change", content=body).status_code, 413
+                )
+            for exc, code in [
+                (RuntimeError("private_marker"), 500),
+                (psycopg.Error("private_marker"), 503),
+            ]:
+                with patch("main.connect", side_effect=exc):
+                    r = self.client.get("/api/state", auth=auth)
+                    self.assertEqual(r.status_code, code)
+                    self.assertNotIn("private_marker", r.text)
+                    self.assertEqual(r.headers["Cache-Control"], "no-store")
+            self.assertNotIn("private_marker", str(logs.output))
+            self.assertNotIn(auth[1], str(logs.output))
+
+    def test_60_session_rate(self):
+        import identity
+
+        sid = "rate-test"
+        with (
+            patch.multiple(identity, MODE="keycloak"),
+            patch("identity.verify", return_value=("auditor", "one", sid)),
+        ):
+            headers = {"Authorization": "Bearer example"}
+            identity.session_check(main.connect, sid, "one", False)
+            with main.connect() as c:
+                c.execute("UPDATE operator_sessions SET hits=300 WHERE sid=%s", (sid,))
+            r = self.client.get("/api/state", headers=headers)
+            self.assertEqual(r.status_code, 429)
+            self.assertEqual(r.headers["Retry-After"], "60")
+            self.assertEqual(
+                self.client.post("/api/auth/logout", headers=headers).status_code, 204
+            )
+
+    def test_61_incident_assignment(self):
+        import identity
+
+        alert = self.simulate("Night")[0]
+        url = "/api/monitor/alerts/" + str(alert["aid"])
+
+        def step(name, action, rev):
+            with patch(
+                "identity.verify", return_value=("analyst", name, "test-" + name)
+            ):
+                return self.client.post(
+                    url,
+                    headers={"Authorization": "Bearer example"},
+                    json={
+                        "action": action,
+                        "revision": rev,
+                        "reason": "Test investigation",
+                    },
+                )
+
+        with patch.multiple(identity, MODE="keycloak"):
+            claim = step("alex", "Claim", alert["revision"])
+            self.assertEqual(claim.status_code, 200)
+            rev = claim.json()["revision"]
+            # Reproduce a Phase 9 claim, then apply only the migration.
+            from pathlib import Path
+
+            with main.connect() as db:
+                db.execute("DELETE FROM incident_owners WHERE aid=%s", (alert["aid"],))
+                db.execute(Path("hardening.sql").read_text(encoding="utf8"))
+            self.assertEqual(step("jo", "Dismiss", rev).status_code, 403)
+            self.assertEqual(step("alex", "Dismiss", rev).status_code, 200)

@@ -1,5 +1,6 @@
 services:
   db:
+    networks: [data]
     image: postgres:16
     environment:
       POSTGRES_PASSWORD: local-demo
@@ -12,6 +13,7 @@ services:
       timeout: 3s
       retries: 25
   web:
+    networks: [default, data]
     build: .
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
@@ -36,3 +38,8 @@ services:
         condition: service_healthy
 volumes:
   data:
+
+networks:
+  default: {}
+  data:
+    internal: true

@@ -36,8 +36,7 @@ def connect():
     return psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row, **options)
 
 
-@asynccontextmanager
-async def lifespan(app):
+def migrate():
     with connect() as c:
         c.execute("SELECT pg_advisory_xact_lock(8851)")
         c.execute(Path("schema.sql").read_text(encoding="utf8"))
@@ -51,6 +50,23 @@ async def lifespan(app):
         c.execute(Path("hardening.sql").read_text(encoding="utf8"))
         c.execute(Path("insights.sql").read_text(encoding="utf8"))
         c.execute("select reconcile_cases()")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    if os.getenv("DEPLOYMENT", "local") == "local":
+        migrate()
+    else:
+        with connect() as c:
+            check = c.execute("""SELECT current_user='lens_runtime' AND NOT rolsuper
+              AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolbypassrls
+              AND NOT pg_has_role(current_user,'lens_app','MEMBER')
+              AND NOT has_schema_privilege('public','CREATE')
+              AND NOT has_table_privilege('events','DELETE') AS ok
+              FROM pg_roles WHERE rolname=current_user""").fetchone()
+            if not check or not check["ok"]:
+                raise RuntimeError("Hosted web requires restricted lens_runtime")
+            c.execute("SELECT principal FROM incident_owners LIMIT 0")
     yield
 
 
@@ -623,6 +639,17 @@ def investigate(aid: int, x: Investigation, user: Annotated[str, Depends(actor)]
         target = allowed.get(a["status"], {}).get(x.action)
         if not target:
             raise HTTPException(409, "Invalid investigation step")
+        if x.action == "Claim":
+            c.execute(
+                "INSERT INTO incident_owners VALUES (%s,%s)", (aid, subject.get())
+            )
+        elif not c.execute(
+            "SELECT 1 FROM incident_owners WHERE aid=%s AND principal=%s",
+            (aid, subject.get()),
+        ).fetchone():
+            raise HTTPException(
+                403, "Only the assigned analyst can change this incident"
+            )
         if a["grant_live"] and x.action in ("Contain", "Resolve"):
             raise HTTPException(
                 409,

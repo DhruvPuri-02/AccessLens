@@ -1,8 +1,12 @@
-# AccessLens security guide • Phase 9
+# AccessLens security guide • Phase 10
 
 AccessLens is a single-company learning environment. Use fictional data. The default profile exposes the application on the local computer at 127.0.0.1. Its seven passwords are public and shared. Never put this profile behind a public proxy. Do not use real employee data or passwords in this lab.
 
-## What changed
+## Defense in depth
+
+Read the [Phase 10 architecture and recovery guide](docs/DEFENSE.md) before a hosted upgrade. It explains incident ownership, request limits, MFA evidence, network boundaries, restricted database roles and recovery tests.
+
+## Phase 9 baseline
 
 - The UI signs out after roughly 20 minutes without a key press, pointer press or wheel movement. Browser timer delays can affect this. Local Basic credentials remain valid across reloads. The demo throttle applies per process and client.
 - Keycloak tokens must include a session ID and have an issued lifetime of at most five minutes. The API tracks sessions in PostgreSQL across workers. Authenticated requests extend a 20-minute idle window. After eight hours from first use, a fresh session is required. A still-open browser with no API traffic may be asked to sign in again. The default Keycloak realm also limits sessions to eight hours.

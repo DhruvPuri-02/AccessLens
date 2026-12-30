@@ -12,6 +12,8 @@ from fastapi import Depends, HTTPException, Request, Response
 from fastapi.security import HTTPBasic
 from starlette.concurrency import run_in_threadpool
 
+import defense
+
 ROLES = frozenset(
     ["admin", "reviewer", "auditor", "manager", "director", "security", "analyst"]
 )
@@ -91,6 +93,14 @@ def verify(token):
         raise HTTPException(503, "Identity provider unavailable") from exc
     except (jwt.PyJWTError, TypeError, ValueError) as exc:
         raise HTTPException(401, "Invalid or expired access token") from exc
+    if os.getenv("DEPLOYMENT", "local") != "local":
+        factors = claims.get("amr")
+        if (
+            not isinstance(factors, list)
+            or "pwd" not in factors
+            or "otp" not in factors
+        ):
+            raise HTTPException(403, "Sign in again with password and OTP")
     access = claims.get("resource_access")
     client = access.get(CLIENT) if isinstance(access, dict) else None
     roles = client.get("roles") if isinstance(client, dict) else None
@@ -111,15 +121,23 @@ def session_check(connect, sid, principal, closing):
         )
         row = c.execute(
             """
-          INSERT INTO operator_sessions(sid,principal,closed) VALUES (%s,%s,CASE WHEN %s THEN now() END)
-          ON CONFLICT(sid) DO UPDATE SET seen=now(),closed=excluded.closed
+          INSERT INTO operator_sessions(sid,principal,hits,closed) VALUES (%s,%s,1,CASE WHEN %s THEN now() END)
+          ON CONFLICT(sid) DO UPDATE SET seen=now(),closed=excluded.closed,
+            hits=CASE WHEN operator_sessions.window_start <= now()-interval '1 minute'
+                      THEN 1 ELSE LEAST(operator_sessions.hits+1,301) END,
+            window_start=CASE WHEN operator_sessions.window_start <= now()-interval '1 minute'
+                      THEN now() ELSE operator_sessions.window_start END
           WHERE operator_sessions.principal=excluded.principal
             AND operator_sessions.closed IS NULL
             AND operator_sessions.seen > now()-interval '20 minutes'
             AND operator_sessions.started > now()-interval '8 hours'
-          RETURNING sid""",
+          RETURNING hits""",
             (sid, principal, closing),
         ).fetchone()
+        if row and row["hits"] > 300 and not closing:
+            raise HTTPException(
+                429, "Session rate limit reached", headers={"Retry-After": "60"}
+            )
         if not row:
             raise HTTPException(401, "Session expired or closed")
 
@@ -137,6 +155,7 @@ async def actor(request: Request):
             sub,
             request.url.path == "/api/auth/logout" and request.method == "POST",
         )
+        request.state.role = role
         subject.set(sub)
         return role
     client = request.client.host if request.client else "local"
@@ -160,6 +179,7 @@ async def actor(request: Request):
             password.encode(), credentials.password.encode()
         ):
             failures.pop(client, None)
+            request.state.role = name
             subject.set("demo:" + name)
             return name
         failures[client] = recent + [now]
@@ -167,6 +187,7 @@ async def actor(request: Request):
 
 
 def install(app, open_db):
+    defense.configure(app)
     app.state.open_db = open_db
 
     @app.post("/api/auth/logout", status_code=204)
@@ -187,7 +208,7 @@ def install(app, open_db):
 
     @app.middleware("http")
     async def protections(request, call_next):
-        response = await call_next(request)
+        response = await defense.observe(request, call_next)
         h = response.headers
         h["X-Frame-Options"] = "DENY"
         h["X-Content-Type-Options"] = "nosniff"
